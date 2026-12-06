@@ -220,16 +220,16 @@ implemented in this version. Recorded as a decision for the owner.
 
 ## Architecture **[call]**
 
-A Swift package (SwiftPM), macOS 14+, Swift 6 language mode, no third-party
-runtime dependencies.
+A Swift package (SwiftPM), macOS 14+, Swift 6 language mode, one third-party
+runtime dependency, `mqtt-nio` (see "MQTT client").
 
 - `DevEventsCore` (library): pure logic. Event types and modes, settings model
   and JSON coding, envelope and topic, payload builders per mode, subject and
   project-root resolution, CIDR gate, reflog parsing, xcresult summary
-  parsing, Behaviors environment handling, MQTT 3.1.1 packet encoding and the
-  QoS 0 publish session over an abstract transport.
-- `DevEventsXcode` (library): macOS glue behind small protocols. Network
-  framework transport, Keychain password store, FSEvents watcher, NSWorkspace
+  parsing, Behaviors environment handling, and the MQTT message and failure-code
+  types behind the `MQTTTransport` seam (no networking).
+- `DevEventsXcode` (library): macOS glue behind small protocols. The
+  mqtt-nio adapter (`MQTTNIOTransport`), Keychain password store, FSEvents watcher, NSWorkspace
   focus observer, process runner for `xcresulttool`, the CLI command
   implementation and the watcher daemon.
 - `devevents-xcode` (executable): a one-line `main.swift` calling the CLI.
@@ -256,13 +256,60 @@ FSEvents are coalesced per file (FSEvents latency 0.5 s).
 
 ### MQTT client **[call]**
 
-A small own MQTT 3.1.1 client: CONNECT, CONNACK, PUBLISH QoS 0, DISCONNECT
-over `Network.framework` (`tcp://`/`mqtt://` and `ssl://`/`mqtts://` with
-system TLS). Rationale: QoS 0 publish-only needs four packet types; the
-encoder is fully unit-testable byte for byte; no dependency to audit or
-update. `mqtt-nio` pulls in SwiftNIO and its TLS stack, and CocoaMQTT
-depends on CocoaAsyncSocket and targets UIKit-era delegates. If the owner
-later wants persistent sessions or QoS 1, `mqtt-nio` is the swap-in.
+**Superseded 2026-12-06.** The first draft chose a small own MQTT 3.1.1 client
+(CONNECT, CONNACK, PUBLISH QoS 0, DISCONNECT over `Network.framework`) so
+there was no dependency to audit. The owner decided to use the maintained
+library instead ("seems the right choice to me"), because a maintained,
+widely used client is better than owning a protocol implementation, and the
+owner may later want persistent sessions or QoS 1.
+
+The publisher now uses `mqtt-nio` 2.13.0 (pinned exactly, with `swift-nio`
+2.105.3 and `swift-nio-transport-services` 1.28.0, which the adapter imports
+directly; `Package.resolved` is committed). 2.13.0 is the latest stable
+release, targets Swift tools 5.7 and macOS 10.14, and builds in Swift 6
+language mode. The 3.0 line needs macOS 15 and is still a release candidate,
+so it is not used.
+
+- **Boundary.** `DevEventsCore` keeps `MQTTTransport`, now one call,
+  `publish(_:options:)`, plus `MQTTMessage`, `MQTTConnectOptions` and the
+  `MQTTError` failure codes. `EventPublisher`, `PublishEnvironment`
+  (`makeTransport`) and the CLI are unchanged. Unit tests use a fake
+  transport. `MQTTNIOTransport` in `DevEventsXcode` is the only code that
+  imports mqtt-nio.
+- **TLS.** The adapter creates a `NIOTSEventLoopGroup`, so mqtt-nio takes its
+  Network.framework path and `ssl://` and `mqtts://` use the system's TLS and
+  trust store. mqtt-nio lists `swift-nio-ssl` as an unconditional macOS
+  dependency, so BoringSSL is compiled and linked, but it is not used at
+  runtime. SwiftPM offers no way to leave it out.
+- **Short-lived process.** Each publish builds one client and one
+  single-thread event loop group, connects, publishes at QoS 0, disconnects,
+  and shuts both down before returning. The connect timeout is 250 ms
+  (`MQTTNIOTransport.connectTimeout`; the owner's call, 2026-12-06, because
+  the CLI runs once per Behavior event and a down broker must not stall it).
+  It bounds the connection bootstrap: DNS lookup, TCP connect and TLS
+  handshake (mqtt-nio's channel only becomes active once Network.framework
+  reports the connection ready). Waiting for the CONNACK has a separate 3 s
+  limit (`responseTimeout`). Pings are off.
+- **Failure codes.** CONNACK return codes 4 and 5 map to `broker_auth_failed`,
+  other refusals to `broker_refused_<n>`, mqtt-nio and connect timeouts to
+  `timed_out`, a closed connection to `connection_closed`, protocol errors to
+  `malformed_packet`, and everything else (Network.framework and TLS errors)
+  to `connection_failed`.
+- **Measured** on this Mac, release build, one `behavior` event to loopback
+  Mosquitto, 5 runs each (median of the warm runs; the first run of a new
+  binary pays about 215 to 245 ms for the system's first-launch checks in
+  both builds):
+
+  | | Own client | mqtt-nio |
+  |---|---|---|
+  | Wall time per event, median | 31.7 ms | 34.0 ms |
+  | Release binary | 629,952 bytes | 14,223,904 bytes (7.7 MB stripped) |
+  | Broker port closed (connection refused) | 31 ms | about 310 ms (250 ms connect timeout, was 3,058 ms with a 3 s timeout) |
+
+  Network.framework reports a refused connection as a "waiting" state, and
+  mqtt-nio's NIOTS bootstrap waits for it instead of failing, so a reachable
+  host with nothing listening costs the full connect timeout. The `homeSubnet`
+  gate still skips publishing off the home network.
 
 ### Settings **[call]**
 
@@ -332,9 +379,8 @@ for Keychain access. Building from source avoids the quarantine step.
 TDD with Swift Testing. Unit tests cover settings parsing and defaults,
 envelope and topic, payload builders per mode, subject and file-path
 formatting, CIDR gate, reflog parsing, xcresult parsing, Behaviors handling
-and timing, MQTT packet encoding and the publish session against an
-in-memory transport, the Network transport against an in-process
-`NWListener`, the FSEvents watcher on a temp folder, focus mapping with
+and timing, the publish session against an in-memory transport, the mqtt-nio
+adapter against an in-process `NWListener`, the FSEvents watcher on a temp folder, focus mapping with
 synthetic notifications, and the CLI with fakes. The Keychain store takes
 its `SecItem` calls as an injected `SecItemAPI`, and its tests use an
 in-memory fake, so the test suite never reads or writes a real keychain. An integration test publishes
@@ -354,7 +400,7 @@ the received envelope with `mosquitto_sub`.
 ## Calls made on the owner's behalf (please review)
 
 1. Companion CLI plus launchd watcher instead of an extension.
-2. Own minimal MQTT 3.1.1 QoS 0 client, no dependencies.
+2. `mqtt-nio` for MQTT (replaced the own minimal client; see "MQTT client").
 3. Wrapper scripts per Behavior, since Behaviors pass no event name.
 4. Git events from reflogs rather than installed hooks.
 5. `requireXcodeFrontmost` default on for file and git events.

@@ -65,7 +65,7 @@ struct CLITests {
     @Test func behaviorWithoutConfigIsOffAndExitsZero() async throws {
         let cli = try CLIHarness()
         #expect(await cli.run("behavior", "build-started") == 0)
-        #expect(cli.transport.sent.current.isEmpty)
+        #expect(cli.transport.connects.current.isEmpty)
         #expect(cli.stderr.current == ["devevents-xcode: devevents.task.started skipped (mode OFF)"])
     }
 
@@ -203,8 +203,8 @@ struct CLITests {
         }
         cli.passwords.value.withLock { $0 = "pw" }
         #expect(await cli.run("behavior", "test-started") == 0)
-        let connect = try MQTTPacket.connect(clientId: "cid-42", username: "u", password: "pw", keepAlive: 30)
-        #expect(cli.transport.sent.current.first == connect)
+        #expect(
+            cli.transport.connects.current == [MQTTConnectOptions(clientId: "cid-42", username: "u", password: "pw")])
     }
 
     @Test func emptyClientIdFallsBack() async throws {
@@ -214,9 +214,10 @@ struct CLITests {
             $0.eventModes[.testStarted] = .full
         }
         #expect(await cli.run("behavior", "test-started") == 0)
-        let connect = try MQTTPacket.connect(
-            clientId: "devevents-xcode-42", username: nil, password: nil, keepAlive: 30)
-        #expect(cli.transport.sent.current.first == connect)
+        #expect(
+            cli.transport.connects.current == [
+                MQTTConnectOptions(clientId: "devevents-xcode-42", username: nil, password: nil)
+            ])
     }
 
     @Test func installCommandsWriteFiles() async throws {

@@ -77,7 +77,7 @@ public struct EventPublisher: Sendable {
                 clientId: settings.clientId + clientIdSuffix,
                 username: settings.username.isEmpty ? nil : settings.username,
                 password: settings.username.isEmpty ? nil : environment.password())
-            try await publishOnce([message], options: options, transport: environment.makeTransport(endpoint))
+            try await environment.makeTransport(endpoint).publish([message], options: options)
             return .sent(topic: message.topic)
         } catch let error as MQTTError {
             return .failed(code: error.code)

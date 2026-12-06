@@ -56,7 +56,7 @@ struct PublisherTests {
         let publisher = EventPublisher(
             settings: Self.settings(.off), environment: Self.environment(transport: transport), clientIdSuffix: "")
         #expect(await publisher.publish(.fileSaved(filePath: "a"), projectRoot: nil) == .disabled)
-        #expect(transport.sent.isEmpty)
+        #expect(transport.calls.isEmpty)
     }
 
     @Test func offHomeNetworkIsNotPublished() async {
@@ -66,7 +66,7 @@ struct PublisherTests {
         let publisher = EventPublisher(
             settings: settings, environment: Self.environment(transport: transport), clientIdSuffix: "")
         #expect(await publisher.publish(.fileSaved(filePath: "a"), projectRoot: nil) == .offHomeNetwork)
-        #expect(transport.sent.isEmpty)
+        #expect(transport.calls.isEmpty)
     }
 
     @Test func publishesWithCredentialsAndSuffixedClientId() async throws {
@@ -79,8 +79,9 @@ struct PublisherTests {
             settings: settings, environment: Self.environment(transport: transport, endpoints: endpoints),
             clientIdSuffix: "-7")
         #expect(await publisher.publish(.fileSaved(filePath: "a"), projectRoot: nil) == .sent(topic: "dev-events/jeff"))
-        let expected = try MQTTPacket.connect(clientId: "cid-7", username: "user", password: "pw", keepAlive: 30)
-        #expect(transport.sent.first == expected)
+        #expect(
+            transport.calls.map(\.options) == [MQTTConnectOptions(clientId: "cid-7", username: "user", password: "pw")])
+        #expect(transport.calls.first?.messages.map(\.topic) == ["dev-events/jeff"])
         #expect(endpoints.withLock { $0 } == [try BrokerEndpoint(url: "mqtts://broker.example:8884")])
     }
 
@@ -89,14 +90,13 @@ struct PublisherTests {
         let publisher = EventPublisher(
             settings: Self.settings(), environment: Self.environment(transport: transport), clientIdSuffix: "")
         _ = await publisher.publish(.fileSaved(filePath: "a"), projectRoot: nil)
-        let expected = try MQTTPacket.connect(clientId: "cid", username: nil, password: nil, keepAlive: 30)
-        #expect(transport.sent.first == expected)
+        #expect(transport.calls.map(\.options) == [MQTTConnectOptions(clientId: "cid", username: nil, password: nil)])
     }
 
     @Test func reportsBrokerFailuresByCode() async {
         let publisher = EventPublisher(
             settings: Self.settings(),
-            environment: Self.environment(transport: FakeTransport(connack: Data([0x20, 0x02, 0x00, 0x04]))),
+            environment: Self.environment(transport: FakeTransport(failure: .refused(code: 4))),
             clientIdSuffix: "")
         #expect(
             await publisher.publish(.fileSaved(filePath: "a"), projectRoot: nil) == .failed(code: "broker_auth_failed"))
