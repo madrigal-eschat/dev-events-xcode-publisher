@@ -14,7 +14,9 @@ struct MQTTNIOTransportTests {
     let options = MQTTConnectOptions(clientId: "c", username: nil, password: nil)
 
     func transport(_ port: UInt16, timeout: TimeInterval = 5, scheme: String = "tcp") throws -> MQTTNIOTransport {
-        MQTTNIOTransport(endpoint: try BrokerEndpoint(url: "\(scheme)://127.0.0.1:\(port)"), timeout: timeout)
+        MQTTNIOTransport(
+            endpoint: try BrokerEndpoint(url: "\(scheme)://127.0.0.1:\(port)"), connectTimeout: timeout,
+            timeout: timeout)
     }
 
     @Test func publishesEveryMessageThenDisconnects() async throws {
@@ -60,7 +62,9 @@ struct MQTTNIOTransportTests {
         let port = try await broker.start()
         broker.stop()
         try await Task.sleep(for: .milliseconds(100))
-        let transport = try transport(port, timeout: 3)
+        let transport = MQTTNIOTransport(endpoint: try BrokerEndpoint(url: "tcp://127.0.0.1:\(port)"))
+        let started = Date()
+        defer { #expect(Date().timeIntervalSince(started) < 1) }
         do {
             try await transport.publish([message], options: options)
             Issue.record("expected a failure")

@@ -283,9 +283,13 @@ so it is not used.
   runtime. SwiftPM offers no way to leave it out.
 - **Short-lived process.** Each publish builds one client and one
   single-thread event loop group, connects, publishes at QoS 0, disconnects,
-  and shuts both down before returning. mqtt-nio's TCP connect timeout and
-  per-response timeout are both the adapter's `timeout` (default 3 s), and
-  pings are off.
+  and shuts both down before returning. The connect timeout is 250 ms
+  (`MQTTNIOTransport.connectTimeout`; the owner's call, 2026-12-06, because
+  the CLI runs once per Behavior event and a down broker must not stall it).
+  It bounds the connection bootstrap: DNS lookup, TCP connect and TLS
+  handshake (mqtt-nio's channel only becomes active once Network.framework
+  reports the connection ready). Waiting for the CONNACK has a separate 3 s
+  limit (`responseTimeout`). Pings are off.
 - **Failure codes.** CONNACK return codes 4 and 5 map to `broker_auth_failed`,
   other refusals to `broker_refused_<n>`, mqtt-nio and connect timeouts to
   `timed_out`, a closed connection to `connection_closed`, protocol errors to
@@ -300,11 +304,11 @@ so it is not used.
   |---|---|---|
   | Wall time per event, median | 31.7 ms | 34.0 ms |
   | Release binary | 629,952 bytes | 14,223,904 bytes (7.7 MB stripped) |
-  | Broker port closed (connection refused) | 31 ms | 3,058 ms (the timeout) |
+  | Broker port closed (connection refused) | 31 ms | about 310 ms (250 ms connect timeout, was 3,058 ms with a 3 s timeout) |
 
   Network.framework reports a refused connection as a "waiting" state, and
   mqtt-nio's NIOTS bootstrap waits for it instead of failing, so a reachable
-  host with nothing listening now costs the full timeout. The `homeSubnet`
+  host with nothing listening costs the full connect timeout. The `homeSubnet`
   gate still skips publishing off the home network.
 
 ### Settings **[call]**
