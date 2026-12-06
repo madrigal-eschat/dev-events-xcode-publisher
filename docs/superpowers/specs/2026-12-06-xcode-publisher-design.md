@@ -335,7 +335,9 @@ formatting, CIDR gate, reflog parsing, xcresult parsing, Behaviors handling
 and timing, MQTT packet encoding and the publish session against an
 in-memory transport, the Network transport against an in-process
 `NWListener`, the FSEvents watcher on a temp folder, focus mapping with
-synthetic notifications, and the CLI with fakes. An integration test publishes
+synthetic notifications, and the CLI with fakes. The Keychain store takes
+its `SecItem` calls as an injected `SecItemAPI`, and its tests use an
+in-memory fake, so the test suite never reads or writes a real keychain. An integration test publishes
 through the real client to a throwaway loopback Mosquitto
 (`scripts/integration-test.sh`, Docker locally or Homebrew in CI) and checks
 the received envelope with `mosquitto_sub`.

@@ -4,23 +4,74 @@ import Testing
 
 @testable import DevEventsXcode
 
+/// An in-memory stand-in for the Security framework's SecItem calls, so the
+/// tests never read or write a real keychain.
+final class FakeKeychain: @unchecked Sendable {
+    let items = Locked<[String: Data]>([:])
+    let queries = Locked<[[String: Any]]>([])
+    var addStatus: OSStatus = errSecSuccess
+    var deleteStatus: OSStatus?
+
+    static func key(_ query: CFDictionary) -> String {
+        let dictionary = query as? [String: Any] ?? [:]
+        let service = dictionary[kSecAttrService as String] as? String ?? ""
+        let account = dictionary[kSecAttrAccount as String] as? String ?? ""
+        return "\(service)|\(account)"
+    }
+
+    var api: SecItemAPI {
+        SecItemAPI(
+            copyMatching: { [self] query, result in
+                queries.withLock { $0.append(query as? [String: Any] ?? [:]) }
+                guard let data = items.withLock({ $0[Self.key(query)] }) else { return errSecItemNotFound }
+                result?.pointee = data as CFData
+                return errSecSuccess
+            },
+            add: { [self] item, _ in
+                guard addStatus == errSecSuccess else { return addStatus }
+                let data = (item as? [String: Any])?[kSecValueData as String] as? Data
+                items.withLock { $0[Self.key(item)] = data }
+                return errSecSuccess
+            },
+            delete: { [self] query in
+                if let deleteStatus { return deleteStatus }
+                let removed = items.withLock { $0.removeValue(forKey: Self.key(query)) }
+                return removed == nil ? errSecItemNotFound : errSecSuccess
+            })
+    }
+}
+
 struct KeychainTests {
     @Test func savesReadsAndDeletes() throws {
-        let store = KeychainPasswordStore(service: "dev-events-xcode-test-\(UUID().uuidString)", account: "a")
-        defer { try? store.delete() }
+        let keychain = FakeKeychain()
+        let store = KeychainPasswordStore(service: "svc", account: "acct", api: keychain.api)
         #expect(store.read() == nil)
         try store.save("first")
         try store.save("second")
         #expect(store.read() == "second")
+        #expect(keychain.items.current == ["svc|acct": Data("second".utf8)])
+        let query = keychain.queries.current.last ?? [:]
+        #expect(query[kSecClass as String] as? String == kSecClassGenericPassword as String)
+        #expect(query[kSecReturnData as String] as? Bool == true)
         try store.delete()
         #expect(store.read() == nil)
         try store.delete()
     }
 
-    @Test func defaultsNameTheItem() {
+    @Test func reportsFailures() {
+        let keychain = FakeKeychain()
+        keychain.addStatus = errSecAuthFailed
+        let store = KeychainPasswordStore(api: keychain.api)
+        #expect(throws: KeychainPasswordStore.Failure(status: errSecAuthFailed)) { try store.save("pw") }
+        keychain.deleteStatus = errSecInteractionNotAllowed
+        #expect(throws: KeychainPasswordStore.Failure(status: errSecInteractionNotAllowed)) { try store.delete() }
+    }
+
+    @Test func defaultsNameTheItemAndUseSystemAPI() {
         let store = KeychainPasswordStore()
         #expect(store.service == "dev-events-xcode")
         #expect(store.account == "broker-password")
+        _ = SecItemAPI.system
         #expect(KeychainPasswordStore.Failure(status: -25300).description == "Keychain error -25300")
     }
 }
