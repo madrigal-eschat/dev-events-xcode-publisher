@@ -1,0 +1,127 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  swift:
+    name: Swift CI
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Show toolchain
+        run: swift --version
+
+      - name: Install SwiftLint
+        run: brew install swiftlint
+
+      - name: Lint
+        run: swiftlint lint --strict
+
+      - name: Format check
+        run: swift format lint --strict --recursive Package.swift Sources Tests
+
+      # The compiler is the typecheck.
+      - name: Build
+        run: swift build
+
+      - name: Test with coverage
+        run: ./scripts/coverage.sh
+
+      - name: Install diff-cover
+        if: github.event_name == 'pull_request'
+        run: pipx install diff-cover
+
+      - name: Check diff coverage
+        if: github.event_name == 'pull_request'
+        run: >
+          diff-cover coverage/lcov.info
+          --compare-branch=origin/${{ github.base_ref || 'main' }}
+          --fail-under=100
+          --diff-range-notation=...
+
+  integration:
+    name: MQTT integration
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      # Docker is not available on GitHub macOS runners; use Homebrew's
+      # Mosquitto on a throwaway loopback port instead.
+      - name: Install Mosquitto
+        run: brew install mosquitto
+
+      - name: Run integration test
+        run: ./scripts/integration-test.sh --brew
+
+  gitleaks:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: madrigal-eschat/ci-workflows/.github/workflows/_gitleaks.yml@901ba5472928a008524b102bfbdd2fb98637aef2 # v1.2.0
+
+  commitlint:
+    permissions:
+      contents: read
+    uses: madrigal-eschat/ci-workflows/.github/workflows/_commitlint.yml@901ba5472928a008524b102bfbdd2fb98637aef2 # v1.2.0
+    with:
+      from-sha: ${{ github.event.pull_request.base.sha || github.event.before }}
+      to-sha: ${{ github.event.pull_request.head.sha || github.sha }}
+
+  markdown-lint:
+    permissions:
+      contents: read
+    uses: madrigal-eschat/ci-workflows/.github/workflows/_markdown-lint.yml@901ba5472928a008524b102bfbdd2fb98637aef2 # v1.2.0
+    with:
+      files: README.md
+
+  prose-lint:
+    permissions:
+      contents: read
+    uses: madrigal-eschat/ci-workflows/.github/workflows/_prose-lint.yml@901ba5472928a008524b102bfbdd2fb98637aef2 # v1.2.0
+    with:
+      files: README.md
+
+  semantic-release:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: [swift, integration]
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    uses: madrigal-eschat/ci-workflows/.github/workflows/_semrel.yml@901ba5472928a008524b102bfbdd2fb98637aef2 # v1.2.0
+
+  # Unsigned and not notarized: signing is out of scope (see README).
+  release-assets:
+    if: needs.semantic-release.outputs.released == 'true'
+    needs: semantic-release
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.semantic-release.outputs.tag }}
+
+      - name: Build universal binary
+        run: swift build -c release --arch arm64 --arch x86_64
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          cp "$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/devevents-xcode" dist/
+          tar -czf "dist/devevents-xcode-${{ needs.semantic-release.outputs.version }}-macos-universal.tar.gz" -C dist devevents-xcode
+
+      - name: Attach to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ needs.semantic-release.outputs.tag }}" dist/*.tar.gz --clobber
