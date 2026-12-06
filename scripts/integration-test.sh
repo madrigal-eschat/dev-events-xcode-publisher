@@ -10,12 +10,14 @@ cd "$SCRIPT_DIR/.."
 PROJECT_ROOT=$PWD
 PROJECT_NAME="xcode-publisher-it-$$"
 MQTT_TEST_PORT=$((20000 + $$ % 40000))
-export MQTT_TEST_PORT
+MQTT_AUTH_TEST_PORT=$((MQTT_TEST_PORT + 1))
+export MQTT_TEST_PORT MQTT_AUTH_TEST_PORT
 export MQTT_INTEGRATION_URL="tcp://127.0.0.1:$MQTT_TEST_PORT"
+export MQTT_AUTH_INTEGRATION_URL="tcp://127.0.0.1:$MQTT_AUTH_TEST_PORT"
 
 if [ "${1:-}" = "--brew" ]; then
   WORK_DIR=$(mktemp -d)
-  printf 'listener %s 127.0.0.1\nallow_anonymous true\npersistence false\n' "$MQTT_TEST_PORT" >"$WORK_DIR/mosquitto.conf"
+  printf 'per_listener_settings true\nlistener %s 127.0.0.1\nallow_anonymous true\nlistener %s 127.0.0.1\nallow_anonymous false\npersistence false\n' "$MQTT_TEST_PORT" "$MQTT_AUTH_TEST_PORT" >"$WORK_DIR/mosquitto.conf"
   MOSQUITTO=$(command -v mosquitto || echo "$(brew --prefix)/sbin/mosquitto")
   "$MOSQUITTO" -c "$WORK_DIR/mosquitto.conf" >"$WORK_DIR/mosquitto.log" 2>&1 &
   BROKER_PID=$!

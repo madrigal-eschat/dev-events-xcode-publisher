@@ -23,9 +23,11 @@ loopback Mosquitto. `swift test --filter <Suite>` runs one suite.
 
 - `Sources/DevEventsCore`: pure logic with no macOS frameworks. This covers
   event model and modes, settings, envelope, Behaviors handling, reflog and
-  xcresult parsing, and the MQTT 3.1.1 QoS 0 packets and publish session.
+  xcresult parsing, and the MQTT message, options and failure-code types
+  behind the `MQTTTransport` seam. It has no dependencies.
 - `Sources/DevEventsXcode`: macOS glue behind small seams. This covers the
-  Network.framework transport, Keychain, FSEvents, NSWorkspace focus, the
+  mqtt-nio adapter (`MQTTNIOTransport`, on a Network.framework event loop
+  group so TLS stays the system's), Keychain, FSEvents, NSWorkspace focus, the
   watch router, the installers and the CLI. The CLI takes all side effects
   through `CLI.Dependencies` so every command is unit-tested.
 - `Sources/devevents-xcode`: the composition root (`main.swift`,

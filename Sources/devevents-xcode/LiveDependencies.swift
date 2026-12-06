@@ -20,7 +20,7 @@ extension CLI.Dependencies {
             readStandardInput: { String(data: FileHandle.standardInput.readDataToEndOfFile(), encoding: .utf8) },
             standardOutput: { print($0) }, standardError: standardError,
             localAddresses: LocalSystem.ipv4Addresses,
-            makeTransport: { NetworkTransport(endpoint: $0) }, now: { Date() },
+            makeTransport: { MQTTNIOTransport(endpoint: $0) }, now: { Date() },
             makeID: { UUID().uuidString.lowercased() },
             readTestSummary: { reader.summary(projectRoot: $0, startedAt: $1) },
             listDirectory: LocalSystem.listDirectory,

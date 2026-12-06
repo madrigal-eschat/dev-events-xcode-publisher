@@ -3,6 +3,7 @@ services:
     image: eclipse-mosquitto:2.0.22
     ports:
       - "127.0.0.1:${MQTT_TEST_PORT:-18884}:1883"
+      - "127.0.0.1:${MQTT_AUTH_TEST_PORT:-18885}:1884"
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
     healthcheck:

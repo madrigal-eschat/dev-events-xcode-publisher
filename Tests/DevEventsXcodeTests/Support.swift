@@ -54,30 +54,33 @@ final class TemporaryDirectory: @unchecked Sendable {
     }
 }
 
-/// An in-memory transport that records sent packets.
+/// An in-memory transport that records what would be published.
 final class RecordingTransport: MQTTTransport {
-    let sent = Locked<[Data]>([])
-    let connack: Data
+    let messages = Locked<[MQTTMessage]>([])
+    let connects = Locked<[MQTTConnectOptions]>([])
 
-    init(connack: Data = Data([0x20, 0x02, 0x00, 0x00])) {
-        self.connack = connack
+    func publish(_ messages: [MQTTMessage], options: MQTTConnectOptions) async throws {
+        connects.withLock { $0.append(options) }
+        self.messages.withLock { $0.append(contentsOf: messages) }
     }
 
-    func open() async throws {}
-    func send(_ data: Data) async throws { sent.withLock { $0.append(data) } }
-    func receive(exactly count: Int) async throws -> Data { connack.prefix(count) }
-    func close() {}
-
-    /// The JSON payloads of the PUBLISH packets sent.
+    /// The JSON payloads published.
     var publishedJSON: [String] {
-        sent.current.filter { $0.first == 0x30 }.map { packet in
-            let bytes = [UInt8](packet)
-            var index = 1
-            while bytes[index] & 0x80 != 0 { index += 1 }
-            index += 1
-            let topicLength = Int(bytes[index]) << 8 | Int(bytes[index + 1])
-            return String(decoding: bytes[(index + 2 + topicLength)...], as: UTF8.self)
+        messages.current.map { String(decoding: $0.payload, as: UTF8.self) }
+    }
+}
+
+/// Runs a closure at most once, for continuations resumed from callbacks.
+final class Once: @unchecked Sendable {
+    private let lock = NSLock()
+    private var done = false
+
+    func run(_ body: () -> Void) {
+        let first = lock.withLock {
+            defer { done = true }
+            return !done
         }
+        if first { body() }
     }
 }
 

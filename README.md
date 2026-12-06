@@ -133,7 +133,10 @@ in front.
   messages or credentials. The publisher reads only the fixed prefix of each
   reflog line and only the numeric fields of the test summary.
 - Logs name the event type and the outcome (`sent`, `skipped`, or a failure
-  code such as `broker_auth_failed`), never payload data.
+  code such as `broker_auth_failed`), never payload data. The codes are
+  `broker_auth_failed`, `broker_refused_<n>`, `timed_out`,
+  `connection_closed`, `connection_failed` and `malformed_packet`. A broker
+  that is down or unreachable fails after a 3 second timeout.
 - The broker password lives in the login Keychain (service `dev-events-xcode`,
   account `broker-password`), never in the settings file.
 - `hostLabel`, `includeHost`, `includeProject` and `homeSubnet` control what
