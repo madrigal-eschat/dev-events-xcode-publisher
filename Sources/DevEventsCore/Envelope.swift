@@ -15,7 +15,9 @@ public struct CloudEvent: Equatable, Sendable, Encodable {
         case specversion, id, type, source, sourcetype, subject, time, data
     }
 
-    public init(type: EventType, data: [String: PayloadValue], hostLabel: String, subject: String?, time: Date, id: String) {
+    public init(
+        type: EventType, data: [String: PayloadValue], hostLabel: String, subject: String?, time: Date, id: String
+    ) {
         self.id = id
         self.type = type.rawValue
         self.source = "editor/\(hostLabel)/xcode/xcode"

@@ -67,10 +67,11 @@ struct MQTTPacketTests {
         #expect(MQTTPacket.disconnect == Data([0xE0, 0x00]))
     }
 
-    @Test(arguments: [
-        (0, [0x00]), (127, [0x7F]), (128, [0x80, 0x01]), (16_383, [0xFF, 0x7F]),
-        (16_384, [0x80, 0x80, 0x01]), (268_435_455, [0xFF, 0xFF, 0xFF, 0x7F]),
-    ] as [(Int, [UInt8])])
+    @Test(
+        arguments: [
+            (0, [0x00]), (127, [0x7F]), (128, [0x80, 0x01]), (16_383, [0xFF, 0x7F]),
+            (16_384, [0x80, 0x80, 0x01]), (268_435_455, [0xFF, 0xFF, 0xFF, 0x7F]),
+        ] as [(Int, [UInt8])])
     func remainingLength(length: Int, bytes: [UInt8]) throws {
         #expect([UInt8](try MQTTPacket.remainingLength(length)) == bytes)
     }

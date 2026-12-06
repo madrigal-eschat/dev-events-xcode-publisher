@@ -29,7 +29,8 @@ struct DevEventTests {
         #expect(
             DevEvent.taskFailed(durationMs: 3, name: "Build").payload(mode: .full)
                 == ["duration_ms": .int(3), "name": .string("Build")])
-        #expect(DevEvent.fileSaved(filePath: "src/a.swift").payload(mode: .full) == ["file_path": .string("src/a.swift")])
+        #expect(
+            DevEvent.fileSaved(filePath: "src/a.swift").payload(mode: .full) == ["file_path": .string("src/a.swift")])
         #expect(
             DevEvent.breakpointHit(filePath: "a.swift", line: 4).payload(mode: .full)
                 == ["file_path": .string("a.swift"), "line": .int(4)])

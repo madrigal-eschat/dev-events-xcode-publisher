@@ -1,0 +1,39 @@
+included:
+  - Package.swift
+  - Sources
+  - Tests
+excluded:
+  - .build
+# swift-format owns layout; SwiftLint checks the rest.
+disabled_rules:
+  - opening_brace
+  - trailing_comma
+  - vertical_parameter_alignment_on_call
+  # String(decoding:as:) is deliberate: lossy decoding of tool output is
+  # wanted, and the failable initialiser would add untestable branches.
+  - optional_data_string_conversion
+opt_in_rules:
+  - empty_count
+  - first_where
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - sorted_imports
+analyzer_rules:
+  - unused_import
+cyclomatic_complexity:
+  ignores_case_statements: true
+line_length:
+  warning: 120
+  error: 120
+  ignores_comments: true
+  ignores_urls: true
+function_body_length:
+  warning: 60
+type_body_length:
+  warning: 300
+file_length:
+  warning: 400
+identifier_name:
+  excluded: [id, to]
+large_tuple:
+  warning: 3

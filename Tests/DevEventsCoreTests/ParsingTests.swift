@@ -66,8 +66,10 @@ struct ReflogTests {
     }
 
     @Test func resolvesGitFile() {
-        #expect(Reflog.gitDirectory(gitFile: "gitdir: /r/.git/worktrees/w\n", relativeTo: "/w") == "/r/.git/worktrees/w")
-        #expect(Reflog.gitDirectory(gitFile: "gitdir: ../.git/modules/s\n", relativeTo: "/r/s") == "/r/s/../.git/modules/s")
+        #expect(
+            Reflog.gitDirectory(gitFile: "gitdir: /r/.git/worktrees/w\n", relativeTo: "/w") == "/r/.git/worktrees/w")
+        #expect(
+            Reflog.gitDirectory(gitFile: "gitdir: ../.git/modules/s\n", relativeTo: "/r/s") == "/r/s/../.git/modules/s")
         #expect(Reflog.gitDirectory(gitFile: "gitdir: \n", relativeTo: "/r") == nil)
         #expect(Reflog.gitDirectory(gitFile: "junk", relativeTo: "/r") == nil)
         #expect(Reflog.gitDirectory(gitFile: "", relativeTo: "/r") == nil)

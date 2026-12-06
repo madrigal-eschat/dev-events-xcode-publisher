@@ -42,8 +42,14 @@ struct SettingsTests {
 
     @Test(arguments: [
         (#"{"brokerUrl": 3}"#, "Invalid publisher setting: brokerUrl"),
-        (#"{"eventModes": {"devevents.keypresses": "FULL"}}"#, "Unsupported event type in eventModes: devevents.keypresses"),
-        (#"{"eventModes": {"devevents.file.saved": "ON"}}"#, "Invalid mode for devevents.file.saved; use OFF, REDACTED or FULL"),
+        (
+            #"{"eventModes": {"devevents.keypresses": "FULL"}}"#,
+            "Unsupported event type in eventModes: devevents.keypresses"
+        ),
+        (
+            #"{"eventModes": {"devevents.file.saved": "ON"}}"#,
+            "Invalid mode for devevents.file.saved; use OFF, REDACTED or FULL"
+        ),
         (#"{"brokerUrl": "tcp://u:p@host"}"#, "Broker URL must not contain a username or password"),
         (#"{"topicPrefix": "a/#"}"#, "topicPrefix must be non-empty and contain no MQTT wildcards"),
         (#"{"topicPrefix": ""}"#, "topicPrefix must be non-empty and contain no MQTT wildcards"),

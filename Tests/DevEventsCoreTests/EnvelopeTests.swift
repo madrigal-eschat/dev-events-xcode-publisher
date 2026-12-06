@@ -11,10 +11,11 @@ struct EnvelopeTests {
             type: .fileSaved, data: ["file_path": .string("src/a.swift")], hostLabel: "jeff",
             subject: "~/projects/app", time: Self.time, id: "id-1")
         let json = String(decoding: event.jsonData(), as: UTF8.self)
-        #expect(
-            json
-                == #"{"data":{"file_path":"src/a.swift"},"id":"id-1","source":"editor/jeff/xcode/xcode","sourcetype":"editor","specversion":"1.0","subject":"~/projects/app","time":"2026-06-29T11:00:00.123Z","type":"devevents.file.saved"}"#
-        )
+        let expected =
+            #"{"data":{"file_path":"src/a.swift"},"id":"id-1","source":"editor/jeff/xcode/xcode","#
+            + #""sourcetype":"editor","specversion":"1.0","subject":"~/projects/app","#
+            + #""time":"2026-06-29T11:00:00.123Z","type":"devevents.file.saved"}"#
+        #expect(json == expected)
     }
 
     @Test func omitsMissingOrEmptySubject() {
@@ -46,8 +47,10 @@ struct EnvelopeTests {
     }
 
     @Test func filePathsAreProjectRelative() {
-        #expect(projectRelativePath("/Users/j/app/src/a.swift", root: "/Users/j/app/", home: "/Users/j") == "src/a.swift")
-        #expect(projectRelativePath("/Users/j/other/a.swift", root: "/Users/j/app", home: "/Users/j") == "~/other/a.swift")
+        #expect(
+            projectRelativePath("/Users/j/app/src/a.swift", root: "/Users/j/app/", home: "/Users/j") == "src/a.swift")
+        #expect(
+            projectRelativePath("/Users/j/other/a.swift", root: "/Users/j/app", home: "/Users/j") == "~/other/a.swift")
         #expect(projectRelativePath("/opt/a.swift", root: nil, home: "/Users/j") == "/opt/a.swift")
     }
 }

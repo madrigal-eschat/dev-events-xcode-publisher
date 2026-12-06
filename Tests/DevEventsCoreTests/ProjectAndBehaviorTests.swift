@@ -48,7 +48,9 @@ struct ProjectLocatorTests {
             "/Users/j/repo": [".git"],
         ]
         let list = { (path: String) in tree[path] }
-        #expect(ProjectLocator.root(containing: "/Users/j/app/Sources/App/main.swift", listDirectory: list) == "/Users/j/app")
+        #expect(
+            ProjectLocator.root(containing: "/Users/j/app/Sources/App/main.swift", listDirectory: list)
+                == "/Users/j/app")
         #expect(ProjectLocator.root(containing: "/Users/j/ws/a.swift", listDirectory: list) == "/Users/j/ws")
         #expect(ProjectLocator.root(containing: "/Users/j/proj/a.swift", listDirectory: list) == "/Users/j/proj")
         #expect(ProjectLocator.root(containing: "/Users/j/repo/a.swift", listDirectory: list) == "/Users/j/repo")
@@ -104,9 +106,10 @@ struct BehaviorHandlerTests {
     }
 
     @Test func everyKindNamesItsXcodeBehavior() {
-        #expect(BehaviorKind.allCases.map(\.xcodeBehaviorName) == [
-            "Building > Starts", "Building > Succeeds", "Building > Fails",
-            "Testing > Starts", "Testing > Succeeds", "Testing > Fails",
-        ])
+        #expect(
+            BehaviorKind.allCases.map(\.xcodeBehaviorName) == [
+                "Building > Starts", "Building > Succeeds", "Building > Fails",
+                "Testing > Starts", "Testing > Succeeds", "Testing > Fails",
+            ])
     }
 }

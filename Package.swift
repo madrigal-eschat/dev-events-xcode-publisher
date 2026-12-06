@@ -20,7 +20,7 @@ let package = Package(
                 .linkedFramework("Security"),
             ]
         ),
-        .executableTarget(name: "devevents-xcode", dependencies: ["DevEventsXcode"]),
+        .executableTarget(name: "devevents-xcode", dependencies: ["DevEventsXcode", "DevEventsCore"]),
         .testTarget(name: "DevEventsCoreTests", dependencies: ["DevEventsCore"]),
         .testTarget(
             name: "DevEventsXcodeTests",

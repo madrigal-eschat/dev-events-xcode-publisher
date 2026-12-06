@@ -98,7 +98,8 @@ struct PublisherTests {
             settings: Self.settings(),
             environment: Self.environment(transport: FakeTransport(connack: Data([0x20, 0x02, 0x00, 0x04]))),
             clientIdSuffix: "")
-        #expect(await publisher.publish(.fileSaved(filePath: "a"), projectRoot: nil) == .failed(code: "broker_auth_failed"))
+        #expect(
+            await publisher.publish(.fileSaved(filePath: "a"), projectRoot: nil) == .failed(code: "broker_auth_failed"))
     }
 
     @Test func reportsInvalidBrokerURL() async {
@@ -106,7 +107,8 @@ struct PublisherTests {
         settings.brokerUrl = "http://nope"
         let publisher = EventPublisher(
             settings: settings, environment: Self.environment(transport: FakeTransport()), clientIdSuffix: "")
-        #expect(await publisher.publish(.fileSaved(filePath: "a"), projectRoot: nil) == .failed(code: "invalid_broker_url"))
+        #expect(
+            await publisher.publish(.fileSaved(filePath: "a"), projectRoot: nil) == .failed(code: "invalid_broker_url"))
     }
 
     @Test func defaultEnvironmentClockAndIDs() {

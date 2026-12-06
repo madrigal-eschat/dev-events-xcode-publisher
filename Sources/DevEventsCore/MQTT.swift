@@ -26,7 +26,8 @@ public enum MQTTError: Error, Equatable, Sendable {
 public enum MQTTPacket {
     /// CONNECT with a clean session. The password is sent only with a
     /// username, as MQTT 3.1.1 requires.
-    public static func connect(clientId: String, username: String?, password: String?, keepAlive: UInt16) throws -> Data {
+    public static func connect(clientId: String, username: String?, password: String?, keepAlive: UInt16) throws -> Data
+    {
         var flags: UInt8 = 0x02
         var payload = try string(clientId)
         if let username, !username.isEmpty {
