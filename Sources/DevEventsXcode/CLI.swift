@@ -78,6 +78,9 @@ public struct CLI: Sendable {
           install-lldb
           install-launch-agent
           version
+
+        Settings: $XDG_CONFIG_HOME/dev-events/xcode-publisher.yaml
+        (~/.config/dev-events/xcode-publisher.yaml when XDG_CONFIG_HOME is unset).
         """
 
     let dependencies: Dependencies
@@ -112,15 +115,6 @@ public struct CLI: Sendable {
     }
 
     // MARK: Settings
-
-    /// Settings from the config file, or defaults (everything OFF) when it
-    /// does not exist.
-    func loadSettings() throws -> PublisherSettings {
-        guard let data = FileManager.default.contents(atPath: dependencies.paths.configFile) else {
-            return PublisherSettings()
-        }
-        return try PublisherSettings.decode(from: data)
-    }
 
     func makePublisher(_ settings: PublisherSettings) -> EventPublisher {
         var settings = settings
@@ -223,13 +217,19 @@ public struct CLI: Sendable {
                 dependencies.standardOutput("Settings already exist at \(path)")
                 return 0
             }
+            do {
+                if let migrated = try migrateLegacySettings() { return migrated.status }
+            } catch {
+                dependencies.standardError("devevents-xcode: \(error)")
+                return 78
+            }
             var settings = PublisherSettings()
             settings.clientId = "devevents-xcode-\(dependencies.makeID().prefix(8))"
-            return write(settings.encodedJSONOrEmpty, to: path, done: "Wrote default settings to \(path)")
+            return write(settings.encodedYAMLOrEmpty, to: path, done: "Wrote default settings to \(path)")
         case ["show"]:
             do {
                 let settings = try loadSettings()
-                dependencies.standardOutput(String(decoding: settings.encodedJSONOrEmpty, as: UTF8.self))
+                dependencies.standardOutput(String(decoding: settings.encodedYAMLOrEmpty, as: UTF8.self))
                 let stored = dependencies.passwords.read() != nil
                 dependencies.standardOutput("Broker password: \(stored ? "stored in Keychain" : "not set")")
                 return 0
@@ -329,6 +329,38 @@ public struct CLI: Sendable {
 }
 
 extension PublisherSettings {
-    /// Settings JSON for writing; encoding plain values cannot fail.
-    var encodedJSONOrEmpty: Data { (try? encodedJSON()) ?? Data() }
+    /// Settings YAML for writing; encoding plain values cannot fail.
+    var encodedYAMLOrEmpty: Data { (try? encodedYAML()) ?? Data() }
+}
+
+// MARK: Settings file
+
+extension CLI {
+    /// Settings from the config file. When only the legacy JSON file
+    /// exists, its settings are copied to the config file first.
+    func loadSettings() throws -> PublisherSettings {
+        let path = dependencies.paths.configFile
+        if let data = FileManager.default.contents(atPath: path) {
+            return try PublisherSettings.decode(from: data)
+        }
+        if let migrated = try migrateLegacySettings() {
+            return migrated.settings
+        }
+        throw SettingsError("No settings file at \(path); create it with: devevents-xcode config init")
+    }
+
+    /// Copies the legacy JSON settings to the YAML config file, leaving the
+    /// JSON file in place. Returns nil when there is no legacy file. A failed
+    /// write is reported in `status`; the settings are still usable.
+    func migrateLegacySettings() throws -> (settings: PublisherSettings, status: Int32)? {
+        let paths = dependencies.paths
+        guard let data = FileManager.default.contents(atPath: paths.legacyConfigFile) else { return nil }
+        let settings = try PublisherSettings.decodeLegacyJSON(from: data)
+        let status = write(settings.encodedYAMLOrEmpty, to: paths.configFile, done: nil)
+        if status == 0 {
+            dependencies.standardError(
+                "devevents-xcode: copied settings from \(paths.legacyConfigFile) to \(paths.configFile)")
+        }
+        return (settings, status)
+    }
 }

@@ -21,14 +21,14 @@ final class CLIHarness: @unchecked Sendable {
         passwords = MemoryPasswordStore(failure: passwordFailure)
     }
 
-    var paths: SupportPaths { SupportPaths(home: home.path) }
+    var paths: SupportPaths { SupportPaths(home: home.path, xdgConfigHome: environment["XDG_CONFIG_HOME"]) }
 
     func configure(_ edit: (inout PublisherSettings) -> Void) throws {
         var settings = PublisherSettings()
         settings.clientId = "cid"
         edit(&settings)
-        try home.write("Library/Application Support/dev-events-xcode/config.json", "")
-        try settings.encodedJSON().write(to: URL(fileURLWithPath: paths.configFile))
+        try home.write(".config/dev-events/xcode-publisher.yaml", "")
+        try settings.encodedYAML().write(to: URL(fileURLWithPath: paths.configFile))
     }
 
     func run(_ arguments: String...) async -> Int32 {
@@ -62,11 +62,89 @@ struct CLITests {
         #expect(cli.stderr.current.count == 2)
     }
 
-    @Test func behaviorWithoutConfigIsOffAndExitsZero() async throws {
+    @Test func missingConfigNamesThePathButBehaviorExitsZero() async throws {
         let cli = try CLIHarness()
+        let message =
+            "devevents-xcode: No settings file at \(cli.home.path)/.config/dev-events/xcode-publisher.yaml;"
+            + " create it with: devevents-xcode config init"
         #expect(await cli.run("behavior", "build-started") == 0)
         #expect(cli.transport.connects.current.isEmpty)
-        #expect(cli.stderr.current == ["devevents-xcode: devevents.task.started skipped (mode OFF)"])
+        #expect(await cli.run("watch") == 78)
+        #expect(await cli.run("config", "show") == 78)
+        #expect(cli.watcherCalls.current.isEmpty)
+        #expect(cli.stderr.current == [message, message, message])
+    }
+
+    @Test func legacyJSONIsMigratedOnceAndKept() async throws {
+        let cli = try CLIHarness()
+        var settings = PublisherSettings()
+        settings.clientId = "legacy"
+        settings.hostLabel = "box"
+        settings.eventModes[.taskStarted] = .full
+        let legacyJSON = String(decoding: try JSONEncoder().encode(settings), as: UTF8.self)
+        let legacy = "Library/Application Support/dev-events-xcode/config.json"
+        try cli.home.write(legacy, legacyJSON)
+        #expect(await cli.run("behavior", "build-started") == 0)
+        #expect(
+            cli.stderr.current == [
+                "devevents-xcode: copied settings from \(cli.paths.legacyConfigFile) to \(cli.paths.configFile)",
+                "devevents-xcode: devevents.task.started sent to dev-events/box",
+            ])
+        #expect(cli.home.read(legacy) == legacyJSON)
+        let migrated = try #require(FileManager.default.contents(atPath: cli.paths.configFile))
+        #expect(try PublisherSettings.decode(from: migrated) == settings)
+        // The YAML file now wins, so later changes to the JSON file are ignored.
+        try cli.home.write(legacy, "not json")
+        #expect(await cli.run("behavior", "build-started") == 0)
+        #expect(cli.stderr.current.last == "devevents-xcode: devevents.task.started sent to dev-events/box")
+    }
+
+    @Test func configInitMigratesLegacyJSON() async throws {
+        let cli = try CLIHarness()
+        try cli.home.write("Library/Application Support/dev-events-xcode/config.json", #"{"username":"me"}"#)
+        #expect(await cli.run("config", "init") == 0)
+        #expect(cli.stdout.current.isEmpty)
+        #expect(cli.stderr.current.first?.hasPrefix("devevents-xcode: copied settings from") == true)
+        let migrated = try #require(FileManager.default.contents(atPath: cli.paths.configFile))
+        let settings = try PublisherSettings.decode(from: migrated)
+        #expect(settings.username == "me")
+        #expect(settings.clientId.isEmpty)
+    }
+
+    @Test func invalidLegacyJSONIsReportedAndNotMigrated() async throws {
+        let cli = try CLIHarness()
+        try cli.home.write("Library/Application Support/dev-events-xcode/config.json", "[]")
+        #expect(await cli.run("behavior", "build-started") == 0)
+        #expect(await cli.run("config", "init") == 78)
+        #expect(
+            cli.stderr.current
+                == Array(repeating: "devevents-xcode: Legacy settings file is not a JSON object", count: 2)
+        )
+        #expect(!FileManager.default.fileExists(atPath: cli.paths.configFile))
+    }
+
+    @Test func failedMigrationStillUsesLegacySettings() async throws {
+        let cli = try CLIHarness()
+        try cli.home.write(".config", "a file, not a folder")
+        try cli.home.write(
+            "Library/Application Support/dev-events-xcode/config.json",
+            #"{"eventModes":{"devevents.task.started":"FULL"}}"#)
+        #expect(await cli.run("behavior", "build-started") == 0)
+        #expect(cli.stderr.current.first == "devevents-xcode: could not write \(cli.paths.configFile)")
+        #expect(cli.stderr.current.last == "devevents-xcode: devevents.task.started sent to dev-events/jeff")
+        #expect(await cli.run("config", "init") == 73)
+    }
+
+    @Test func configHonoursXDGConfigHome() async throws {
+        let cli = try CLIHarness()
+        cli.environment = ["XDG_CONFIG_HOME": "\(cli.home.path)/xdg"]
+        #expect(await cli.run("config", "init") == 0)
+        #expect(await cli.run("config", "path") == 0)
+        #expect(cli.stdout.current.last == "\(cli.home.path)/xdg/dev-events/xcode-publisher.yaml")
+        #expect(
+            cli.home.read("xdg/dev-events/xcode-publisher.yaml")?.contains("clientId: devevents-xcode-01234567") == true
+        )
+        #expect(!FileManager.default.fileExists(atPath: "\(cli.home.path)/.config"))
     }
 
     @Test func behaviorPublishesBuildWithDuration() async throws {
@@ -105,7 +183,7 @@ struct CLITests {
 
     @Test func invalidConfigIsReportedButBehaviorExitsZero() async throws {
         let cli = try CLIHarness()
-        try cli.home.write("Library/Application Support/dev-events-xcode/config.json", #"{"brokerUrl":"http://x"}"#)
+        try cli.home.write(".config/dev-events/xcode-publisher.yaml", "brokerUrl: http://x")
         #expect(await cli.run("behavior", "test-started") == 0)
         #expect(cli.stderr.current == ["devevents-xcode: brokerUrl scheme must be tcp, mqtt, ssl or mqtts"])
         #expect(await cli.run("watch") == 78)
@@ -135,6 +213,7 @@ struct CLITests {
 
     @Test func watchRunsWatcherAndWarnsWhenAllOff() async throws {
         let cli = try CLIHarness()
+        try cli.configure { _ in }
         #expect(await cli.run("watch") == 0)
         #expect(cli.watcherCalls.current.count == 1)
         #expect(cli.stderr.current.first?.contains("every event is OFF") == true)
@@ -155,7 +234,7 @@ struct CLITests {
         #expect(output[0] == cli.paths.configFile)
         #expect(output[1] == "Wrote default settings to \(cli.paths.configFile)")
         #expect(output[2] == "Settings already exist at \(cli.paths.configFile)")
-        #expect(output[3].contains(#""clientId" : "devevents-xcode-01234567""#))
+        #expect(output[3].contains("clientId: devevents-xcode-01234567\n"))
         #expect(!output[3].contains("secret"))
         #expect(output[4] == "Broker password: stored in Keychain")
         cli.passwords.value.withLock { $0 = nil }
@@ -166,6 +245,7 @@ struct CLITests {
     @Test func configInitReportsWriteFailure() async throws {
         let cli = try CLIHarness()
         try cli.home.write("Library/Application Support", "a file, not a folder")
+        try cli.home.write(".config", "a file, not a folder")
         #expect(await cli.run("config", "init") == 73)
         #expect(cli.stderr.current.first?.hasPrefix("devevents-xcode: could not write") == true)
         #expect(await cli.run("install-behaviors") == 73)
