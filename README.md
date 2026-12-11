@@ -29,7 +29,7 @@ once for Keychain access. Building from source avoids the quarantine step.
 Then set it up:
 
 ```sh
-devevents-xcode config init               # writes the settings file
+devevents-xcode config init               # writes ~/.config/dev-events/xcode-publisher.yaml
 devevents-xcode password set              # only if your broker needs a password
 devevents-xcode install-behaviors         # build and test events
 devevents-xcode install-lldb              # breakpoint events
@@ -52,7 +52,17 @@ Each install command writes its files and prints the remaining manual step:
 
 ## Settings
 
-Settings live in `~/Library/Application Support/dev-events-xcode/config.json`.
+Settings live in `~/.config/dev-events/xcode-publisher.yaml`, or in
+`$XDG_CONFIG_HOME/dev-events/xcode-publisher.yaml` when `XDG_CONFIG_HOME` is
+set to an absolute path. Every dev-events command-line tool keeps its settings
+in that `dev-events` folder. The file must exist: without it every command
+reports the missing path, and the publishing commands still exit 0.
+
+Earlier versions used `~/Library/Application Support/dev-events-xcode/config.json`.
+If the YAML file is missing and that JSON file exists, the next command (or
+`config init`) copies its settings to the YAML file once. The JSON file is
+left in place and ignored from then on, so delete it when you are happy.
+
 Run `devevents-xcode config path` to print the path and
 `devevents-xcode config show` to print the settings and whether a password
 is stored. The password is never shown. The CLI reads the file on every event,
@@ -73,18 +83,24 @@ after changing `watchPaths`.
 | `requireXcodeFrontmost` | `true` | Publish file and git events only while Xcode is the frontmost app. |
 | `eventModes` | All `OFF` | Map of event type to `OFF`, `REDACTED` or `FULL`. |
 
-Example `eventModes`:
+Example `~/.config/dev-events/xcode-publisher.yaml` (settings left out keep
+their defaults). `config show` prints the full file; it quotes `'OFF'`, but a
+bare `OFF` works too.
 
-```json
-"eventModes": {
-  "devevents.task.started": "FULL",
-  "devevents.task.succeeded": "FULL",
-  "devevents.task.failed": "FULL",
-  "devevents.test.succeeded": "REDACTED",
-  "devevents.test.failed": "REDACTED",
-  "devevents.editor.focus.gained": "FULL",
-  "devevents.editor.focus.lost": "FULL"
-}
+```yaml
+brokerUrl: tcp://broker.lan:1883
+clientId: devevents-xcode-1a2b3c4d
+homeSubnet: 192.168.1.0/24
+watchPaths:
+  - ~/src/my-app
+eventModes:
+  devevents.task.started: FULL
+  devevents.task.succeeded: FULL
+  devevents.task.failed: FULL
+  devevents.test.succeeded: REDACTED
+  devevents.test.failed: REDACTED
+  devevents.editor.focus.gained: FULL
+  devevents.editor.focus.lost: FULL
 ```
 
 ## Event mapping

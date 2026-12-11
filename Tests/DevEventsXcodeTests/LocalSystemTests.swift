@@ -108,9 +108,21 @@ struct LocalSystemTests {
         #expect(LocalSystem.listDirectory("\(directory.path)/missing") == nil)
     }
 
+    @Test func configFileHonoursXDGConfigHome() {
+        let xdg = SupportPaths(home: "/Users/j", xdgConfigHome: "/Users/j/cfg")
+        #expect(xdg.configFile == "/Users/j/cfg/dev-events/xcode-publisher.yaml")
+        #expect(xdg.stateDirectory == SupportPaths(home: "/Users/j").stateDirectory)
+        // The XDG spec says to ignore empty and relative values.
+        for ignored in ["", "relative/cfg"] {
+            let paths = SupportPaths(home: "/Users/j", xdgConfigHome: ignored)
+            #expect(paths.configFile == "/Users/j/.config/dev-events/xcode-publisher.yaml")
+        }
+    }
+
     @Test func supportPaths() {
         let paths = SupportPaths(home: "/Users/j")
-        #expect(paths.configFile == "/Users/j/Library/Application Support/dev-events-xcode/config.json")
+        #expect(paths.configFile == "/Users/j/.config/dev-events/xcode-publisher.yaml")
+        #expect(paths.legacyConfigFile == "/Users/j/Library/Application Support/dev-events-xcode/config.json")
         #expect(paths.stateDirectory.hasSuffix("dev-events-xcode/state"))
         #expect(paths.behaviorsDirectory.hasSuffix("dev-events-xcode/behaviors"))
         #expect(paths.lldbScript.hasSuffix("lldb/devevents_lldb.py"))
