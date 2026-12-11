@@ -1,4 +1,5 @@
 import Foundation
+import Yams
 
 /// A settings file problem. The message names the key, never its value.
 public struct SettingsError: Error, Equatable, CustomStringConvertible {
@@ -9,7 +10,7 @@ public struct SettingsError: Error, Equatable, CustomStringConvertible {
     }
 }
 
-/// Publisher settings, stored as JSON. The broker password is not part of
+/// Publisher settings, stored as YAML. The broker password is not part of
 /// this type; it lives in the Keychain.
 public struct PublisherSettings: Equatable, Sendable {
     public var brokerUrl = "tcp://localhost:1883"
@@ -107,20 +108,36 @@ extension PublisherSettings: Codable {
         }
     }
 
-    /// Settings as pretty, stable JSON for the config file.
-    public func encodedJSON() throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return try encoder.encode(self)
+    /// Settings as stable YAML (keys sorted) for the config file.
+    public func encodedYAML() throws -> Data {
+        let encoder = YAMLEncoder()
+        encoder.options.sortKeys = true
+        return Data(try encoder.encode(self).utf8)
     }
 
+    /// Settings from the YAML config file.
     public static func decode(from data: Data) throws -> PublisherSettings {
+        do {
+            return try YAMLDecoder().decode(PublisherSettings.self, from: data)
+        } catch {
+            // Yams wraps errors thrown while decoding; keep the setting's name.
+            if case DecodingError.dataCorrupted(let context) = error,
+                let settingsError = context.underlyingError as? SettingsError
+            {
+                throw settingsError
+            }
+            throw SettingsError("Settings file is not a YAML mapping")
+        }
+    }
+
+    /// Settings from the JSON file that versions before the YAML file used.
+    public static func decodeLegacyJSON(from data: Data) throws -> PublisherSettings {
         do {
             return try JSONDecoder().decode(PublisherSettings.self, from: data)
         } catch let error as SettingsError {
             throw error
         } catch {
-            throw SettingsError("Settings file is not a JSON object")
+            throw SettingsError("Legacy settings file is not a JSON object")
         }
     }
 }

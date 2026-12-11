@@ -19,9 +19,11 @@ let package = Package(
         // all three.
         .package(url: "https://github.com/apple/swift-nio.git", exact: "2.105.3"),
         .package(url: "https://github.com/apple/swift-nio-transport-services.git", exact: "1.28.0"),
+        // Reads and writes the YAML settings file. Same pin policy.
+        .package(url: "https://github.com/jpsim/Yams.git", exact: "6.3.0"),
     ],
     targets: [
-        .target(name: "DevEventsCore"),
+        .target(name: "DevEventsCore", dependencies: [.product(name: "Yams", package: "Yams")]),
         .target(
             name: "DevEventsXcode",
             dependencies: [

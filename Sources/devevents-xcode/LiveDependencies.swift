@@ -7,7 +7,7 @@ extension CLI.Dependencies {
     /// The real Mac: Keychain, Network.framework, FSEvents and NSWorkspace.
     static func live(arguments: [String], environment: [String: String]) -> CLI.Dependencies {
         let home = NSHomeDirectory()
-        let paths = SupportPaths(home: home)
+        let paths = SupportPaths(home: home, xdgConfigHome: environment["XDG_CONFIG_HOME"])
         let executable = URL(fileURLWithPath: arguments.first ?? "devevents-xcode").standardizedFileURL
             .resolvingSymlinksInPath().path
         let reader = XCResultReader(derivedData: paths.derivedData)
