@@ -1,5 +1,5 @@
 {
-  "originHash" : "5365d88aa15ca51c0dc6ad2501602ab15fa6f58a6024dc172e80888e257bc1e0",
+  "originHash" : "f7cb97de49adc3478a8a1ff206392511cab83fda1c07f8177bf627bf23b5ac5d",
   "pins" : [
     {
       "identity" : "mqtt-nio",
@@ -60,8 +60,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-nio-transport-services.git",
       "state" : {
-        "revision" : "67787bb645a5e67d2edcdfbe48a216cc549222d5",
-        "version" : "1.28.0"
+        "revision" : "5a9a588ad2b5cb6d563e97ba5640b0ef817eb911",
+        "version" : "1.28.1"
       }
     },
     {
