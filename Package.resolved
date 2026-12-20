@@ -1,5 +1,5 @@
 {
-  "originHash" : "5365d88aa15ca51c0dc6ad2501602ab15fa6f58a6024dc172e80888e257bc1e0",
+  "originHash" : "5352dc915613a90875dcb86418b1f8965e518e2aab8cc41154b6d5034a2f90f5",
   "pins" : [
     {
       "identity" : "mqtt-nio",
@@ -42,8 +42,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-nio.git",
       "state" : {
-        "revision" : "7934ad32eaff7925ae07ec4eb1b06e7cfaabd0c8",
-        "version" : "2.106.0"
+        "revision" : "ba59188d8fe2b3ae302e70d8836c62a0d50fc38d",
+        "version" : "2.106.1"
       }
     },
     {

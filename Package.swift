@@ -17,7 +17,7 @@ let package = Package(
         // mqtt-nio's API) and for NIOTSEventLoopGroup, which keeps TLS on
         // Network.framework. Same pin policy as mqtt-nio; Dependabot bumps
         // all three.
-        .package(url: "https://github.com/apple/swift-nio.git", exact: "2.106.0"),
+        .package(url: "https://github.com/apple/swift-nio.git", exact: "2.106.1"),
         .package(url: "https://github.com/apple/swift-nio-transport-services.git", exact: "1.28.0"),
     ],
     targets: [
